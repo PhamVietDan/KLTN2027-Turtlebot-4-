@@ -31,7 +31,8 @@ Cần **Ubuntu 24.04** và **ROS 2 Jazzy** (cài gói `ros-jazzy-desktop` theo
 sudo apt update
 sudo apt install -y git python3-colcon-common-extensions python3-numpy python3-scipy python3-yaml \
   ros-jazzy-ros-gz ros-jazzy-rmw-cyclonedds-cpp ros-jazzy-turtlebot4-navigation \
-  ros-jazzy-sensor-msgs-py ros-jazzy-teleop-twist-keyboard
+  ros-jazzy-sensor-msgs-py ros-jazzy-teleop-twist-keyboard \
+  ros-jazzy-slam-toolbox ros-jazzy-nav2-map-server ros-jazzy-turtlebot4-viz
 
 git clone https://github.com/PhamVietDan/KLTN2027-Turtlebot-4-.git
 cd KLTN2027-Turtlebot-4-
@@ -105,7 +106,7 @@ Laptop nói chuyện với từng robot qua **Zenoh bridge**. Phần này dùng 
    Có tần số là được. Xong thì Ctrl+C cả hai.
 
 > Bản đồ `warehouse2` và số hiệu chỉnh LiDAR trong repo là của **phòng và 5 robot của nhóm**.
-> Phòng khác hoặc robot khác thì làm thêm [mục 7](#7-dùng-cho-phòng-khác-hoặc-robot-khác).
+> Phòng khác hoặc robot khác thì quét bản đồ và tạo lưới theo [mục 7](#7-dùng-cho-phòng-khác-hoặc-robot-khác).
 
 ---
 
@@ -187,16 +188,88 @@ Mỗi lần bật FMS tạo một thư mục `logs/<ngày_giờ>/`:
 
 ## 7. Dùng cho phòng khác hoặc robot khác
 
-1. **Quét phòng** bằng SLAM (ví dụ `slam_toolbox`) và lưu thành `phong.pgm`, `phong.yaml` ở thư mục gốc repo.
-2. **Tạo lưới:** chép `HETHONG/map/warehouse2_4x4.json` và `warehouse2_4x4.real.yaml` thành tên mới. Trong file `.real.yaml` mới, sửa:
-   - `scan_map`, `grid_map`: tên file mới.
-   - `origin_x`, `origin_y`, `yaw_rad`: vị trí và góc của nút (0,0) trên bản quét.
+Làm lần lượt: quét phòng, tạo lưới, hiệu chỉnh LiDAR. Dời thùng hoặc vật cản lớn cũng phải quét lại.
+
+### 7.1. Quét bản đồ phòng
+
+Quét bằng **một** robot, lái tay, SLAM chạy trên laptop. Ví dụ dưới dùng `robot2`; dùng robot khác thì đổi tên ở mọi lệnh.
+Nên chọn robot có LiDAR đo đúng nhất (trong 5 robot của nhóm là robot2 hoặc robot4), vì LiDAR đọc sai thì cả bản đồ bị dài ra hoặc ngắn lại.
+
+**Chuẩn bị**
+
+- Tắt dashboard, FMS và Localizer. Undock robot, cất các robot khác ra ngoài.
+- Đặt thùng và vật cản đúng chỗ sẽ dùng khi chạy thật, đóng cửa, không để người đi lại trong phòng.
+- Đo sẵn chiều dài và chiều rộng phòng bằng thước để đối chiếu.
+
+**Terminal 1: kết nối robot**
+
+```bash
+bash ~/ros2_ws/turtlebot4_zenoh_setup/laptop/tb_all.sh robot2
+```
+
+**Terminal 2, 3, 4, 5:** mở ở thư mục gốc repo và chạy trước trong **mỗi** terminal:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+export ROS_DOMAIN_ID=0 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+export CYCLONEDDS_URI=file://$PWD/ros2_ws/src/fms_digital_twin/config/cyclonedds_multi.xml
+```
+
+**Terminal 2: SLAM** (không thêm `use_sim_time:=true` khi dùng robot thật)
+
+```bash
+ros2 launch turtlebot4_navigation slam.launch.py namespace:=/robot2
+```
+
+**Terminal 3: xem bản đồ đang quét**
+
+```bash
+ros2 launch turtlebot4_viz view_navigation.launch.py namespace:=/robot2
+```
+
+**Terminal 4: lái robot** (bấm vào terminal này rồi giữ phím: `i` tiến, `,` lùi, `j`/`l` xoay, `k` dừng)
+
+```bash
+ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -r cmd_vel:=/robot2/cmd_vel \
+  -p stamped:=true -p frame_id:=base_link -p speed:=0.2 -p turn:=0.35
+```
+
+**Cách lái để bản đồ đẹp**
+
+1. Đi chậm một vòng dọc theo tường, xoay từ từ ở các góc.
+2. Đi quanh từng thùng để LiDAR thấy đủ các mặt.
+3. Quay về đúng chỗ xuất phát để SLAM khép vòng, rồi đứng yên vài giây.
+
+**Kiểm tra trên RViz trước khi lưu**
+
+- Mỗi bức tường chỉ có một nét. Tường bị đôi hoặc phòng bị cong thì quét lại.
+- Dùng công cụ **Measure** đo chiều dài phòng và so với thước. Lệch vài cm là được, lệch hàng chục cm thì quét lại, đi chậm hơn hoặc đổi robot.
+
+**Terminal 5: lưu bản đồ, khi SLAM vẫn đang chạy**
+
+```bash
+ros2 run nav2_map_server map_saver_cli -t /robot2/map -f phong --ros-args -p save_map_timeout:=10.0
+```
+
+Thấy `Map saved successfully` là đã có `phong.pgm` và `phong.yaml` ở thư mục gốc repo. Giữ nguyên định dạng `.pgm`, không đổi sang `.png`.
+
+Trước khi tắt, ghi lại tọa độ nút (0,0) và các cột, hàng cho bước 7.2.
+
+**Xong thì Ctrl+C mọi terminal**, nhất là SLAM và phần lái tay. Để chúng chạy tiếp sẽ tranh quyền điều khiển và định vị với dashboard.
+
+### 7.2. Tạo lưới và hiệu chỉnh
+
+1. **Tạo lưới:** chép `HETHONG/map/warehouse2_4x4.json` và `warehouse2_4x4.real.yaml` thành tên mới. Trong file `.real.yaml` mới, sửa:
+   - `scan_map`, `grid_map`: tên file mới, ví dụ `phong.yaml` và `phong_4x4.json`.
+   - `origin_x`, `origin_y`, `yaw_rad`: vị trí (m) của nút (0,0) và góc của hàng dưới cùng trên bản quét. Lấy tọa độ khi RViz ở bước 7.1 còn mở: chọn **Publish Point** rồi rê chuột trên bản đồ, tọa độ hiện ở thanh dưới cùng.
    - `col_x`, `row_y`: khoảng cách các cột và hàng (m).
-   - `start_poses`: ô xuất phát của từng robot.
+   - `start_poses`: ô xuất phát của từng robot, kèm `x`, `y`, `yaw` tính theo công thức ở đầu file. Đầu xe hướng `N` thì `yaw = yaw_rad + 1.5708`.
+   - `stations`: nút nào là trạm nào; giữ nguyên nếu dùng lại bố cục 4x4.
    - Tâm xe nên cách tường ít nhất 40 cm trên mọi làn.
-3. **Hiệu chỉnh LiDAR:** sửa `ros2_ws/src/fms_digital_twin/config/lidar_calibration.yaml`. Chạy mục 5 và xem dòng `ti le con lech`:
-   nếu một robot lệch đều quá 0.5% thì chỉnh `map_scale` của nó, ví dụ lệch -1.3% thì nhân với 0.987.
-4. Chạy lại `./run_dashboard.sh`. Bản đồ mới tự hiện trong ô chọn bản đồ.
+2. **Hiệu chỉnh LiDAR:** sửa `ros2_ws/src/fms_digital_twin/config/lidar_calibration.yaml`. Chạy mục 5 và xem dòng `ti le con lech`:
+   nếu một robot lệch đều quá 0.5% thì thêm nó vào `map_scale`, dưới tên bản quét mới (ví dụ `phong:`, giống khối `warehouse2:` có sẵn).
+   Robot chưa có số thì được tính là 1.0; ví dụ lệch -1.3% thì ghi 0.987.
+3. Chạy lại `./run_dashboard.sh`. Bản đồ mới tự hiện trong ô chọn bản đồ.
 
 ---
 
