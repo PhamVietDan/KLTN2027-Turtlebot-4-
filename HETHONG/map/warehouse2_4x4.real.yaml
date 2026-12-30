@@ -1,0 +1,23 @@
+# Lưới 4x4 của repo ROS2-Turtlebot4-Learning (V4) đặt trên bản quét warehouse2, giãn lại để tránh tường và thùng.
+# Cột và hàng KHÔNG cách đều: vị trí từng cột/hàng (m, tính từ nút (0,0)) nằm ở col_x, row_y.
+#   X = origin_x + col_x[gx]*cos(yaw) - row_y[gy]*sin(yaw)
+#   Y = origin_y + col_x[gx]*sin(yaw) + row_y[gy]*cos(yaw)
+scan_map: warehouse2.yaml
+grid_map: warehouse2_4x4.json
+cell_m: 0.55                 # đơn vị vẽ trên dashboard, xấp xỉ khoảng cách nhỏ nhất giữa hai nút
+col_x: [0, 0.72, 3.093, 3.651]
+row_y: [0, 2.103, 4.0, 5.105]
+origin_x: -2.783
+origin_y: 12.43
+yaw_rad: 0.3935
+min_wall_clearance_m: 0.477   # từ tâm xe tới tường/thùng, trên mọi làn
+stop_distance_m: 0.34        # phải nhỏ hơn khoảng cách nút nhỏ nhất - bán kính xe (0.171)
+brake_stop_m: 0.42           # phanh theo khoảng cách tâm xe; tránh nhau chủ yếu bằng khoá nút như repo
+brake_release_m: 0.46
+stations: {R1: [0, 0], R2: [1, 0], R3: [2, 0], R4: [3, 0], R5: [1, 1], P1: [0, 1], P2: [2, 1], P3: [3, 1], C1: [1, 2], C2: [2, 2], C3: [3, 2], D1: [0, 3], D2: [1, 3], D3: [3, 3]}
+start_poses:                 # x, y (m), yaw (rad) trong frame map
+  ESP01: {ns: robot1, cell: [0, 0, "N"], x: -2.783, y: 12.430, yaw: 1.9643}
+  ESP02: {ns: robot2, cell: [1, 0, "N"], x: -2.118, y: 12.706, yaw: 1.9643}
+  ESP03: {ns: robot3, cell: [2, 0, "N"], x: 0.074, y: 13.616, yaw: 1.9643}
+  ESP04: {ns: robot4, cell: [3, 0, "N"], x: 0.589, y: 13.830, yaw: 1.9643}
+  ESP05: {ns: robot5, cell: [1, 1, "N"], x: -2.924, y: 14.648, yaw: 1.9643}

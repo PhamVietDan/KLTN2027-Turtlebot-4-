@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FMS Digital Twin — Dashboard</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f4f5f7; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+  --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
+  --good-text: #006c10; --accent: #257de0;
+  --map-bg: #fbfbfc; --tape: #b9bec6; --pick: #d6dde6; --pick-ink: #33475b;
+  --drop: #efe6dc; --drop-ink: #6b4d33; --shadow: 0 1px 2px rgba(0,0,0,.06);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+    --good-text: #53c556; --accent: #338ced;
+    --map-bg: #141414; --tape: #3a3f46; --pick: #26313d; --pick-ink: #b9c8d8;
+    --drop: #33291f; --drop-ink: #e0c4a6; --shadow: none;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display: flex; align-items: center; gap: 16px; padding: 12px 20px;
+  background: var(--surface); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+header h1 { font-size: 17px; margin: 0; font-weight: 650; }
+header .sub { color: var(--ink-2); font-size: 13px; }
+.spacer { flex: 1; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+  font-weight: 600; font-size: 13px; border: 1px solid var(--border); }
+.pill .dot { width: 9px; height: 9px; border-radius: 50%; }
+button { font: inherit; font-weight: 600; padding: 7px 14px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--surface); color: var(--ink); }
+button:hover:not(:disabled) { filter: brightness(0.96); }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+button.danger { background: var(--critical); color: #fff; border-color: transparent; }
+main { display: grid; grid-template-columns: minmax(420px, 1.25fr) minmax(380px, 1fr); gap: 16px; padding: 16px 20px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; box-shadow: var(--shadow); }
+.card h2 { font-size: 13px; font-weight: 650; margin: 0 0 10px; color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; }
+.kpis { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+.kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; box-shadow: var(--shadow); }
+.kpi .label { color: var(--ink-2); font-size: 12px; }
+.kpi .value { font-size: 26px; font-weight: 650; margin-top: 2px; }
+.kpi.hero .value { font-size: 34px; }
+.kpi .note { color: var(--ink-2); font-size: 12px; }
+#mapWrap { position: relative; }
+#sys { grid-column: 1 / -1; display: none; }
+#sys .parts { display: grid; grid-template-columns: 1.25fr repeat(3, 1fr); gap: 12px; }
+#sys .part { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+#sys .part .row b { font-size: 14px; }
+#sys .part .why { margin-top: 6px; overflow-wrap: anywhere; }
+#sys .st { font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; }
+#sys .st i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+#sys .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+#sys .chips button { padding: 3px 10px; font-size: 13px; }
+#sys .chips button.sel { background: var(--accent); color: #fff; border-color: transparent; }
+#sys select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--ink); max-width: 100%; }
+#sys pre { font: 11px/1.4 ui-monospace, Consolas, monospace; max-height: 160px; overflow: auto; margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+#sys summary { cursor: pointer; font-size: 12px; color: var(--ink-2); margin-top: 6px; }
+#sysMsg { color: var(--critical); font-weight: 600; font-size: 13px; }
+@media (max-width: 1100px) { #sys .parts { grid-template-columns: 1fr 1fr; } }
+#poseHint { display: none; margin-bottom: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--warning); font-size: 13px; }
+button.small { padding: 2px 8px; font-size: 12px; }
+.why { color: var(--ink-2); font-size: 12px; }
+#map { width: 100%; display: block; border-radius: 8px; background: var(--map-bg); }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; color: var(--ink-2); font-size: 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; border: 1px solid var(--border); }
+.tip { position: absolute; pointer-events: none; background: var(--surface); color: var(--ink);
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px;
+  box-shadow: 0 4px 14px rgba(0,0,0,.15); display: none; white-space: nowrap; z-index: 5; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; color: var(--ink-2); font-weight: 600; font-size: 12px; padding: 6px 6px; border-bottom: 1px solid var(--grid); }
+td { padding: 7px 6px; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; }
+tr:last-child td { border-bottom: none; }
+.rname { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.rdot { width: 12px; height: 12px; border-radius: 50%; }
+.state { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 6px; background: var(--page); border: 1px solid var(--border); }
+.flag { font-size: 12px; font-weight: 600; }
+.right { display: flex; flex-direction: column; gap: 16px; }
+#chart { width: 100%; height: 190px; display: block; }
+#log { height: 230px; overflow: auto; font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace;
+  background: var(--page); border-radius: 8px; padding: 8px 10px; border: 1px solid var(--border); }
+#log div { white-space: pre-wrap; }
+#log .t { color: var(--ink-2); margin-right: 8px; }
+.row { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+label.chk { color: var(--ink-2); font-size: 12px; display: inline-flex; gap: 6px; align-items: center; }
+.conn { color: var(--critical); font-weight: 600; display: none; }
+@media (max-width: 1100px) { main { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(3, 1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>FMS Digital Twin · ROS 2 + Gazebo</h1>
+    <div class="sub" id="sub">Đang kết nối…</div>
+  </div>
+  <span class="pill" id="status"><span class="dot"></span><span>—</span></span>
+  <span class="conn" id="conn">⚠ Mất kết nối tới máy chủ</span>
+  <div class="spacer"></div>
+  <button class="primary" id="btnStart">▶ Khởi động</button>
+  <button id="btnHome" style="display:none">⌂ Về xuất phát</button>
+  <button id="btnPause" disabled>⏸ Tạm dừng</button>
+  <button class="danger" id="btnEstop">■ Dừng khẩn cấp</button>
+</header>
+
+<main>
+  <section class="card" id="sys">
+    <div class="row"><h2>Hệ thống</h2><span id="sysMsg"></span><span>
+      <button id="sysAllOn">Bật tất cả</button> <button id="sysAllOff">Tắt tất cả</button></span></div>
+    <div class="parts">
+      <div class="part"><div class="row"><b>Robot tham gia</b></div><div class="chips" id="sysRobots"></div>
+        <div class="chips"><select id="sysMap" title="Bản đồ"></select>
+          <button id="sysRviz">Mở RViz</button></div></div>
+      <div class="part" data-part="tb"></div><div class="part" data-part="loc"></div><div class="part" data-part="fms"></div>
+    </div>
+  </section>
+  <section class="kpis">
+    <div class="kpi hero"><div class="label">Đơn đã giao</div><div class="value" id="kDelivered">0</div><div class="note">tổng toàn đội xe</div></div>
+    <div class="kpi"><div class="label">Năng suất</div><div class="value" id="kRate">0</div><div class="note">đơn / phút</div></div>
+    <div class="kpi"><div class="label">Thời gian vận hành</div><div class="value" id="kTime">00:00:00</div><div class="note" id="kTick">tick 0</div></div>
+    <div class="kpi"><div class="label">Robot online</div><div class="value" id="kOnline">0/0</div><div class="note" id="kBusy">0 đang làm nhiệm vụ</div></div>
+    <div class="kpi"><div class="label">Đang bị phanh</div><div class="value" id="kBrake">0</div><div class="note">tầng phanh runtime !B/!K</div></div>
+    <div class="kpi"><div class="label">Lượt chờ đường</div><div class="value" id="kWait">0</div><div class="note">chờ ô do xe khác giữ</div></div>
+  </section>
+
+  <section class="card">
+    <div class="row"><h2>Bản đồ kho — vị trí thật của robot</h2><label class="chk" id="roomLbl" style="display:none"><input type="checkbox" id="showRoom" checked> Hiện cả phòng</label><label class="chk"><input type="checkbox" id="showPath" checked> Hiện lộ trình CA*</label></div>
+    <div id="poseHint"></div>
+    <div id="mapWrap"><canvas id="map"></canvas><div class="tip" id="mapTip"></div></div>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--pick)"></i>P · Ô lấy hàng</span>
+      <span><i class="sw" style="background:var(--drop)"></i><span id="dropLbl">1–12 · Ô giao hàng (địa chỉ)</span></span>
+      <span><i class="sw" style="background:var(--tape)"></i>Vạch dẫn đường (mũi tên = một chiều)</span>
+      <span>Mũi nhọn = đầu xe</span>
+      <span><i class="sw" style="background:#c8a26b"></i>cạnh xe = đang chở hàng</span>
+      <span>⛔ viền đỏ = đang bị phanh</span>
+    </div>
+  </section>
+
+  <div class="right">
+    <section class="card">
+      <h2>Đội xe</h2>
+      <table>
+        <thead><tr><th>Robot</th><th>Trạng thái</th><th>Ô</th><th>Đích</th><th>Đã giao</th><th>Quãng đường</th><th>Kẹt</th></tr></thead>
+        <tbody id="robots"></tbody>
+      </table>
+    </section>
+    <section class="card">
+      <h2>Đơn đã giao tích luỹ theo thời gian</h2>
+      <div style="position:relative"><svg id="chart"></svg><div class="tip" id="chartTip"></div></div>
+    </section>
+  </div>
+
+  <section class="card" style="grid-column: 1 / -1">
+    <div class="row"><h2>Nhật ký FMS (giống Serial Monitor)</h2>
+      <label class="chk"><input type="checkbox" id="hideSteps" checked> Ẩn dòng STEP/TURN</label></div>
+    <div id="log"></div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let posing = null, drag = null;     // đặt vị trí robot: tên robot, {x,y,mx,my}
+const STATE_VI = { IDLE: 'Rảnh', TO_PICKUP: 'Đến lấy hàng', PICKING: 'Đang lấy hàng',
+  TO_DELIVERY: 'Đi giao hàng', DROPPING: 'Đang trả hàng' };
+const CARRYING = new Set(['TO_DELIVERY', 'DROPPING']);
+let MAP = null, S = null, lastLogSeq = 0;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+// ---------------------------------------------------------------- HỆ THỐNG (chỉ khi mở bằng run_dashboard.sh)
+let SYS = null, sysRun = null, sysBusy = false;
+const PART = { tb: ['Zenoh TB', 'Kết nối laptop với robot'], loc: ['Localizer', 'Tự tìm vị trí robot bằng LiDAR'],
+  fms: ['FMS', 'Bộ điều phối. Bật lên robot vẫn đứng yên'] };
+const PSTATE = { off: ['--axis', 'Đang tắt'], starting: ['--warning', 'Đang khởi động…'], on: ['--good', 'Đang chạy'],
+  stopping: ['--warning', 'Đang tắt…'], outside: ['--accent', 'Đang chạy ở terminal khác'], failed: ['--critical', 'Lỗi'] };
+for (const [k, [name, what]] of Object.entries(PART)) {
+  const d = document.querySelector(`[data-part=${k}]`);
+  d.innerHTML = `<div class="row"><b>${name}</b><button class="small"></button></div><div class="st"></div>
+    <div class="why">${what}</div><details><summary>Nhật ký</summary><pre></pre></details>`;
+  d.querySelector('button').onclick = () => sysDo((['on', 'starting'].includes(SYS.state[k]) ? 'stop/' : 'start/') + k);
+}
+async function sysDo(path, body) {
+  if (sysBusy) return;
+  sysBusy = true; renderSys();
+  try { await fetch('/api/sys/' + path, { method: 'POST', body: body && JSON.stringify(body) }); } catch (e) {}
+  sysBusy = false; await pollSys();
+}
+$('sysAllOn').onclick = () => sysDo('start/all');
+$('sysAllOff').onclick = () => sysDo('stop/all');
+const sysConfig = o => sysDo('config', { robots: SYS.robots, map: SYS.map, ...o });
+$('sysMap').onchange = ev => sysConfig({ map: ev.target.value });
+$('sysRviz').onclick = () => sysDo((SYS.state.rviz === 'on' ? 'stop/' : 'start/') + 'rviz');
+$('sysRobots').onclick = ev => { const r = ev.target.dataset.r; if (!r) return;
+  sysConfig({ robots: SYS.robots.includes(r) ? SYS.robots.filter(q => q !== r) : [...SYS.robots, r] }); };
+
+function renderSys() {
+  if (!SYS) return;
+  $('sys').style.display = 'block';
+  $('sysMsg').textContent = SYS.message;
+  const lock = SYS.locked || sysBusy, st = SYS.state;
+  $('sysRobots').innerHTML = SYS.all_robots.map(r =>
+    `<button data-r="${r}" class="${SYS.robots.includes(r) ? 'sel' : ''}" ${lock ? 'disabled' : ''}>${r}</button>`).join('');
+  if (document.activeElement !== $('sysMap')) {
+    $('sysMap').innerHTML = SYS.maps.map(m => `<option ${m === SYS.map ? 'selected' : ''}>${m}</option>`).join(''); }
+  $('sysMap').disabled = lock;
+  $('sysRviz').disabled = sysBusy || st.rviz === 'stopping';
+  $('sysRviz').textContent = st.rviz === 'on' ? 'Đóng RViz' : 'Mở RViz';
+  $('sysRviz').title = 'Bật Localizer thì RViz mới có bản đồ và robot';
+  $('sysAllOn').disabled = sysBusy || Object.keys(PART).every(k => st[k] === 'on' || st[k] === 'outside');
+  $('sysAllOff').disabled = sysBusy || !SYS.locked;
+  for (const k in PART) {
+    const d = document.querySelector(`[data-part=${k}]`), s = st[k], on = s === 'on' || s === 'starting', b = d.querySelector('button');
+    b.textContent = on ? 'Tắt' : 'Bật'; b.className = on ? 'small' : 'small primary';
+    b.disabled = sysBusy || s === 'stopping' || s === 'outside'
+      || (k !== 'fms' && on && ['on', 'starting', 'stopping'].includes(st.fms));
+    b.title = k !== 'fms' && on && b.disabled ? 'Tắt FMS trước' : '';
+    d.querySelector('.st').innerHTML = `<i style="background:var(${PSTATE[s][0]})"></i>${PSTATE[s][1]}`;
+    let why = PART[k][1];
+    if (s === 'failed') why = SYS.failed[k] || '';
+    else if (k === 'tb' && Object.keys(SYS.net).length) why = Object.entries(SYS.net).map(([r, ok]) =>
+      `${r}: ${ok === null ? 'đang kiểm tra' : ok ? 'có mạng' : 'KHÔNG thấy trên mạng'}`).join(' · ');
+    else if (k === 'loc' && Object.keys(SYS.loc).length) why = Object.entries(SYS.loc).map(([r, t]) => `${r}: ${t}`).join(' · ');
+    d.querySelector('.why').textContent = why;
+    const pre = d.querySelector('pre'), low = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 8, text = SYS.logs[k].join('\n');
+    if (pre.textContent !== text) { pre.textContent = text; if (low) pre.scrollTop = pre.scrollHeight; }
+  }
+}
+// Trả về true nếu FMS dùng được
+async function pollSys() {
+  if (SYS === false) return true;
+  const r = await fetch('/api/sys');
+  if (r.status === 404) { SYS = false; return true; }      // trang do fms_server phục vụ trực tiếp
+  SYS = await r.json();
+  if (sysRun !== SYS.run) { sysRun = SYS.run; MAP = S = null; lastLogSeq = 0; $('log').textContent = ''; }
+  renderSys();
+  return SYS.state.fms === 'on';
+}
+function fmsOff() {
+  S = null; if (posing) setPosing(null);
+  document.querySelector('h1').textContent = 'FMS · TurtleBot 4 thật';
+  $('sub').textContent = 'FMS chưa chạy';
+  $('status').innerHTML = '<span class="dot" style="background:var(--axis)"></span><span>FMS đang tắt</span>';
+  for (const b of ['btnStart', 'btnHome', 'btnPause', 'btnEstop']) $(b).disabled = true;
+  $('kOnline').textContent = '0/0'; $('kBusy').textContent = 'FMS đang tắt'; $('robots').innerHTML = ''; draw();
+}
+
+async function post(cmd) { try { await fetch('/api/cmd/' + cmd, { method: 'POST' }); } catch (e) {} }
+$('btnStart').onclick = () => post('start');
+$('btnHome').onclick = () => post('home');
+$('btnPause').onclick = () => post(S && S.paused ? 'resume' : 'pause');
+$('btnEstop').onclick = () => post(S && S.estop ? 'release' : 'estop');
+
+function fmtTime(s) { s = Math.floor(s); const p = n => String(n).padStart(2, '0');
+  return `${p(Math.floor(s / 3600))}:${p(Math.floor(s % 3600 / 60))}:${p(s % 60)}`; }
+
+// ---------------------------------------------------------------- MAP
+const canvas = $('map'), ctx = canvas.getContext('2d');
+let geo = null;
+function layout() {
+  if (!MAP) return;
+  const w = canvas.parentElement.clientWidth;
+  // khung nhìn (ô lưới): chỉ phần lưới, hoặc cả phòng theo bản đồ quét
+  let x0 = -0.7, x1 = Math.max(...MAP.col) + 0.7, y0 = -0.7, y1 = Math.max(...MAP.row) + 0.7;
+  if (MAP.room && $('showRoom').checked) for (const [x, y] of MAP.room.walls) {
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const pad = 34, maxH = Math.max(600, window.innerHeight - 260);     // phòng nằm dọc thì vừa theo chiều cao
+  const cell = Math.max(12, Math.min((w - 2 * pad) / (x1 - x0), (maxH - 2 * pad) / (y1 - y0)));
+  const h = cell * (y1 - y0) + 2 * pad;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = w * dpr; canvas.height = h * dpr; canvas.style.height = h + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const ox = (w - cell * (x1 - x0)) / 2 - x0 * cell, oy = h - pad + y0 * cell;
+  geo = { cell, X: x => ox + x * cell, Y: y => oy - y * cell, w, h };
+}
+window.addEventListener('resize', () => { layout(); draw(); });
+
+function arrow(x1, y1, x2, y2, size) {
+  const a = Math.atan2(y2 - y1, x2 - x1), mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+  ctx.beginPath();
+  ctx.moveTo(mx + Math.cos(a) * size, my + Math.sin(a) * size);
+  ctx.lineTo(mx + Math.cos(a + 2.5) * size, my + Math.sin(a + 2.5) * size);
+  ctx.lineTo(mx + Math.cos(a - 2.5) * size, my + Math.sin(a - 2.5) * size);
+  ctx.closePath(); ctx.fill();
+}
+
+// TurtleBot 4 nhìn từ trên: viền màu định danh, cản trước, mặt sàn, LiDAR, số xe. a = hướng đầu xe trên màn hình
+function drawBot(cx, cy, R, a, color, num) {
+  const disc = (x, y, q, fill) => { ctx.beginPath(); ctx.arc(x, y, q, 0, 7); ctx.fillStyle = fill; ctx.fill(); };
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(a);
+  ctx.beginPath(); ctx.moveTo(R * 1.5, 0); ctx.lineTo(R * 1.08, -R * 0.36); ctx.lineTo(R * 1.08, R * 0.36); ctx.closePath();
+  ctx.fillStyle = color; ctx.fill();                                              // mũi chỉ hướng
+  ctx.fillStyle = '#111';                                                         // hai bánh
+  ctx.fillRect(-R * 0.22, -R * 1.04, R * 0.44, R * 0.2); ctx.fillRect(-R * 0.22, R * 0.84, R * 0.44, R * 0.2);
+  disc(0, 0, R, color); disc(0, 0, R * (R > 16 ? 0.8 : 0.66), '#2b2f36');
+  ctx.beginPath(); ctx.arc(0, 0, R * 0.9, -0.95, 0.95); ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1.5, R * 0.1); ctx.stroke();   // cản trước
+  if (R > 16) {                                                                   // chi tiết chỉ vẽ khi đủ lớn
+    for (const [x, y] of [[0.42, 0.5], [0.42, -0.5], [-0.5, 0.42], [-0.5, -0.42]]) disc(x * R, y * R, R * 0.06, '#8b929c');
+    disc(R * 0.55, 0, R * 0.12, '#0b0d10'); disc(R * 0.55, 0, R * 0.05, '#5aa9ff');   // camera
+  }
+  ctx.restore();
+  disc(cx, cy, R * 0.44, '#0b0d10');                                              // LiDAR, mang số xe
+  ctx.fillStyle = '#fff'; ctx.font = `700 ${Math.max(9, R * 0.62)}px system-ui`; ctx.fillText(num, cx, cy + 0.5);
+}
+
+// nút lưới -> pixel (cột/hàng có thể cách không đều)
+const NX = i => geo.X(MAP.col[i]), NY = i => geo.Y(MAP.row[i]);
+const stationAt = (x, y) => (Object.entries(MAP.stations).find(([, c]) => c[0] === x && c[1] === y) || [])[0];
+
+function draw() {
+  if (!MAP || !geo) return;
+  const { cell, X, Y, w, h } = geo;
+  ctx.clearRect(0, 0, w, h);
+  // tường và vật trên bản đồ quét
+  if (MAP.room) {
+    const d = Math.max(1.5, MAP.room.dot * cell * 1.15);
+    ctx.fillStyle = css('--ink-2');
+    for (const [x, y] of MAP.room.walls) ctx.fillRect(X(x) - d / 2, Y(y) - d / 2, d, d);
+  }
+  // trục toạ độ
+  ctx.fillStyle = css('--ink-2'); ctx.font = '11px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let x = 0; x < MAP.width; x++) ctx.fillText(x, NX(x), Y(0) + cell * 0.62);
+  for (let y = 0; y < MAP.height; y++) ctx.fillText(y, X(0) - cell * 0.62, NY(y));
+  // cạnh có hướng
+  const key = (a, b) => a + ',' + b;
+  const set = new Set(MAP.edges.map(([a, b]) => key(a, b)));
+  ctx.strokeStyle = css('--tape'); ctx.fillStyle = css('--tape'); ctx.lineWidth = 2;
+  for (const [a, b] of MAP.edges) {
+    const two = set.has(key(b, a));
+    if (two && key(a, b) > key(b, a)) continue;
+    ctx.beginPath(); ctx.moveTo(NX(a[0]), NY(a[1])); ctx.lineTo(NX(b[0]), NY(b[1])); ctx.stroke();
+    if (!two) arrow(NX(a[0]), NY(a[1]), NX(b[0]), NY(b[1]), Math.max(3, cell * 0.11));
+  }
+  // ô giao / lấy hàng
+  const s = cell * 0.62;
+  ctx.font = `600 ${Math.max(9, cell * 0.28)}px system-ui`;
+  for (const [x, y, code] of MAP.deliveries) {
+    ctx.fillStyle = css('--drop'); ctx.fillRect(NX(x) - s / 2, NY(y) - s / 2, s, s);
+    ctx.fillStyle = css('--drop-ink'); ctx.fillText(stationAt(x, y) || code, NX(x), NY(y));
+  }
+  for (const [x, y] of MAP.pickups) {
+    const p = cell * 0.74;
+    ctx.fillStyle = css('--pick'); ctx.fillRect(NX(x) - p / 2, NY(y) - p / 2, p, p);
+    ctx.fillStyle = css('--pick-ink'); ctx.fillText(stationAt(x, y) || 'P', NX(x), NY(y));
+  }
+  ctx.fillStyle = css('--ink-2');
+  for (const [n, [x, y]] of Object.entries(MAP.stations)) if (n[0] === 'R') ctx.fillText(n, NX(x) + cell * 0.42, NY(y) + cell * 0.42);
+  if (!S) return;
+  // lộ trình kế hoạch
+  if ($('showPath').checked) for (const r of S.robots) {
+    if (!r.path.length) continue;
+    ctx.strokeStyle = r.color; ctx.lineWidth = 2; ctx.setLineDash([4, 4]); ctx.globalAlpha = 0.8;
+    ctx.beginPath(); ctx.moveTo(X(r.x), Y(r.y));
+    for (const [px, py] of r.path) ctx.lineTo(NX(px), NY(py));
+    ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    if (r.target) { ctx.beginPath(); ctx.arc(NX(r.target[0]), NY(r.target[1]), cell * 0.36, 0, 7); ctx.stroke(); }
+  }
+  // ô xuất phát của xe chưa về chỗ + đường đang về
+  if (S.real) for (const r of S.robots) {
+    if (r.online) continue;
+    const [sx, sy, sh] = r.start, a = { N: -Math.PI / 2, E: 0, S: Math.PI / 2, W: Math.PI }[sh], q = cell * 0.4;
+    ctx.strokeStyle = r.color; ctx.lineWidth = 2; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.arc(NX(sx), NY(sy), q, 0, 7); ctx.moveTo(NX(sx), NY(sy));
+    ctx.lineTo(NX(sx) + Math.cos(a) * q, NY(sy) + Math.sin(a) * q); ctx.stroke();
+    if (r.home_path.length) { ctx.beginPath(); ctx.moveTo(X(r.x), Y(r.y));
+      for (const [px, py] of r.home_path) ctx.lineTo(X(px), Y(py)); ctx.stroke(); }
+    ctx.setLineDash([]);
+  }
+  // robot
+  const rr = Math.max(11, S.real ? 0.171 / MAP.cell_m * cell : cell * 0.34);  // Ø34 cm, nhỏ quá thì phóng lên cho dễ nhìn
+  for (const r of S.robots) {
+    if (S.real && !r.known) continue;          // chưa biết ở đâu thì không vẽ
+    const cx = X(r.x), cy = Y(r.y), a = (r.angle - 90) * Math.PI / 180;  // 0=N
+    ctx.globalAlpha = r.online || r.located ? 1 : 0.35;
+    drawBot(cx, cy, rr, a, r.color, +r.name.replace(/\D/g, ''));
+    if (r.braked) { ctx.beginPath(); ctx.arc(cx, cy, rr + 4, 0, 7); ctx.strokeStyle = css('--critical'); ctx.lineWidth = 3; ctx.stroke(); }
+    if (CARRYING.has(r.state)) { const b = rr * 0.7, bx = cx + rr * 0.75, by = cy - rr * 0.75;   // thùng hàng ở góc, không che số xe
+      ctx.fillStyle = '#c8a26b'; ctx.fillRect(bx - b / 2, by - b / 2, b, b);
+      ctx.strokeStyle = '#6b4d33'; ctx.lineWidth = 1; ctx.strokeRect(bx - b / 2, by - b / 2, b, b); }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = css('--ink'); ctx.font = `600 ${Math.max(10, cell * 0.24)}px system-ui`;
+    ctx.fillText(r.name, cx, cy - rr * 1.5 - 7);
+  }
+  if (posing && drag) {
+    const r = S.robots.find(q => q.name === posing), a = Math.atan2(drag.my - Y(drag.y), drag.mx - X(drag.x));
+    ctx.strokeStyle = ctx.fillStyle = r.color; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(X(drag.x), Y(drag.y), rr, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(X(drag.x), Y(drag.y));
+    ctx.lineTo(X(drag.x) + Math.cos(a) * rr * 2.5, Y(drag.y) + Math.sin(a) * rr * 2.5); ctx.stroke();
+  }
+}
+
+// Đặt vị trí robot: nhấn tại chỗ robot đứng, kéo theo hướng đầu xe rồi thả
+function setPosing(name) {
+  posing = name; drag = null;
+  canvas.style.cursor = name ? 'crosshair' : '';
+  $('poseHint').style.display = name ? 'block' : 'none';
+  $('poseHint').innerHTML = name ? `<b>${name}</b>: nhấn vào chỗ robot đang đứng, <b>kéo theo hướng đầu xe</b> rồi thả. Bấm Esc để huỷ.` : '';
+  draw();
+}
+const at = ev => { const b = canvas.getBoundingClientRect(); return [ev.clientX - b.left, ev.clientY - b.top]; };
+canvas.addEventListener('pointerdown', ev => {
+  if (!posing) return;
+  const [mx, my] = at(ev);
+  drag = { x: (mx - geo.X(0)) / geo.cell, y: (geo.Y(0) - my) / geo.cell, mx, my };
+  canvas.setPointerCapture(ev.pointerId); draw();
+});
+canvas.addEventListener('pointermove', ev => { if (drag) { [drag.mx, drag.my] = at(ev); draw(); } });
+canvas.addEventListener('pointerup', async () => {
+  if (!posing || !drag) return;
+  const dx = drag.mx - geo.X(drag.x), dy = geo.Y(drag.y) - drag.my, d = drag, name = posing;
+  if (Math.hypot(dx, dy) < 12) { drag = null; draw(); return; }      // chưa kéo: chưa biết hướng
+  setPosing(null);
+  try { await fetch('/api/pose/' + name, { method: 'POST', body: JSON.stringify({ x: d.x, y: d.y, yaw: Math.atan2(dy, dx) }) }); } catch (e) {}
+});
+window.addEventListener('keydown', ev => { if (ev.key === 'Escape') setPosing(null); });
+$('robots').addEventListener('click', ev => { const n = ev.target.dataset.pose; if (n) setPosing(posing === n ? null : n); });
+$('showRoom').onchange = () => { layout(); draw(); };
+
+canvas.addEventListener('mousemove', ev => {
+  const tip = $('mapTip');
+  if (!S || !geo || posing) return;
+  const b = canvas.getBoundingClientRect(), mx = ev.clientX - b.left, my = ev.clientY - b.top;
+  let best = null, bd = geo.cell * 0.55;
+  for (const r of S.robots) { const d = Math.hypot(geo.X(r.x) - mx, geo.Y(r.y) - my); if (d < bd) { bd = d; best = r; } }
+  if (!best) { tip.style.display = 'none'; return; }
+  tip.innerHTML = `<b>${best.name}</b> (/${best.ns})<br>${STATE_VI[best.state] || best.state}`
+    + `<br>Ô (${best.gx},${best.gy}) hướng ${best.heading} · pose (${best.x.toFixed(2)}, ${best.y.toFixed(2)})`
+    + (best.target ? `<br>Đích (${best.target}) ${best.address ? '· địa chỉ ' + best.address : ''}` : '')
+    + `<br>Đã giao ${best.delivered} · ${best.braked ? 'ĐANG PHANH' : (best.online ? 'online' : 'offline')}`;
+  tip.style.display = 'block';
+  tip.style.left = Math.min(mx + 14, b.width - 220) + 'px'; tip.style.top = (my + 14) + 'px';
+});
+canvas.addEventListener('mouseleave', () => $('mapTip').style.display = 'none');
+
+// ---------------------------------------------------------------- CHART
+function drawChart() {
+  const svg = $('chart'), W = svg.clientWidth, H = svg.clientHeight;
+  const data = S.history.slice();
+  data.push([S.elapsed_s, S.delivered]);
+  const m = { l: 36, r: 12, t: 10, b: 24 };
+  const xmax = Math.max(60, data[data.length - 1][0]), ymax = Math.max(4, ...data.map(d => d[1]));
+  const nice = Math.ceil(ymax / 4) * 4;
+  const X = t => m.l + (W - m.l - m.r) * t / xmax, Y = v => H - m.b - (H - m.t - m.b) * v / nice;
+  let g = '';
+  for (let i = 0; i <= 4; i++) { const v = nice * i / 4;
+    g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${i ? css('--grid') : css('--axis')}" stroke-width="1"/>`
+       + `<text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="${css('--ink-2')}">${v}</text>`; }
+  for (let i = 0; i <= 4; i++) { const t = xmax * i / 4;
+    g += `<text x="${X(t)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="${css('--ink-2')}">${fmtTime(t).slice(3)}</text>`; }
+  let d = '';
+  data.forEach(([t, v], i) => { d += (i ? 'L' : 'M') + X(t).toFixed(1) + ',' + Y(v).toFixed(1); });
+  g += `<path d="${d}" fill="none" stroke="${css('--accent')}" stroke-width="2" stroke-linejoin="round"/>`;
+  g += `<line id="xh" y1="${m.t}" y2="${H - m.b}" stroke="${css('--axis')}" visibility="hidden"/>`
+     + `<circle id="xp" r="4" fill="${css('--accent')}" stroke="${css('--surface')}" stroke-width="2" visibility="hidden"/>`;
+  svg.innerHTML = g;
+  svg.onmousemove = ev => {
+    const b = svg.getBoundingClientRect(), t = (ev.clientX - b.left - m.l) / (W - m.l - m.r) * xmax;
+    let p = data[0]; for (const q of data) if (Math.abs(q[0] - t) < Math.abs(p[0] - t)) p = q;
+    const xh = $('xh'), xp = $('xp'), tip = $('chartTip');
+    xh.setAttribute('x1', X(p[0])); xh.setAttribute('x2', X(p[0])); xh.setAttribute('visibility', 'visible');
+    xp.setAttribute('cx', X(p[0])); xp.setAttribute('cy', Y(p[1])); xp.setAttribute('visibility', 'visible');
+    tip.innerHTML = `${fmtTime(p[0])}<br><b>${p[1]} đơn</b>`; tip.style.display = 'block';
+    tip.style.left = Math.min(X(p[0]) + 10, W - 90) + 'px'; tip.style.top = (Y(p[1]) - 40) + 'px';
+  };
+  svg.onmouseleave = () => { $('chartTip').style.display = 'none'; };
+}
+
+// ---------------------------------------------------------------- UI
+function statusPill() {
+  let c, t;
+  if (S.estop) { c = '--critical'; t = '⛔ DỪNG KHẨN CẤP'; }
+  else if (S.homing) { c = '--accent'; t = S.start_after ? '⌂ Đang về xuất phát, xong sẽ chạy' : '⌂ Đang về xuất phát'; }
+  else if (!S.running) { c = '--axis'; t = '○ Chờ khởi động'; }
+  else if (S.paused) { c = '--warning'; t = '⏸ Tạm dừng'; }
+  else { c = '--good'; t = '● Đang vận hành'; }
+  $('status').innerHTML = `<span class="dot" style="background:var(${c})"></span><span>${t}</span>`;
+  const away = S.real && S.robots.some(r => !r.online);
+  $('btnStart').disabled = S.running || S.homing;
+  $('btnHome').style.display = S.real ? '' : 'none';
+  $('btnHome').disabled = S.running || S.homing || !away;
+  $('btnPause').disabled = !S.running && !S.homing;
+  $('btnPause').textContent = S.homing ? '✕ Huỷ về xuất phát' : S.paused ? '▶ Tiếp tục' : '⏸ Tạm dừng';
+  $('btnEstop').disabled = false;
+  $('btnEstop').textContent = S.estop ? '↺ Nhả dừng khẩn cấp' : '■ Dừng khẩn cấp';
+}
+
+// Trạng thái robot thật trước khi vào làn: chưa định vị / ngoài ô xuất phát / đang về
+function preState(r) {
+  const btn = S.running || S.homing ? '' : ` <button class="small" data-pose="${r.name}">Đặt vị trí</button>`;
+  if (r.homing) return '<span class="state">⌂ Đang về xuất phát</span>';
+  if (r.located) return `<span class="state">Ngoài ô xuất phát</span> <span class="why">khớp ${Math.round((r.match || 0) * 100)}%</span>${btn}`;
+  return `<span class="state">Chưa định vị</span>${btn}<div class="why">${r.note || 'chờ dữ liệu'}</div>`;
+}
+
+function renderTable() {
+  if (drag) return;
+  $('robots').innerHTML = S.robots.map(r => `<tr>
+    <td><span class="rname"><span class="rdot" style="background:${r.color}"></span>${r.name}</span></td>
+    <td>${S.real && !r.online ? preState(r) : `<span class="state">${STATE_VI[r.state] || r.state}</span>`}
+      ${!r.online && !S.real ? '<span class="flag" style="color:var(--ink-2)"> ○ offline</span>' : ''}
+      ${r.braked ? '<span class="flag" style="color:var(--critical)"> ⛔ phanh</span>' : ''}</td>
+    <td>${S.real && !r.online ? '→ ' : ''}(${r.gx},${r.gy}) ${r.heading}</td>
+    <td>${r.target ? '(' + r.target + ')' : '—'}${r.target && stationAt(...r.target) ? ' ' + stationAt(...r.target) : r.address ? ' · ĐC ' + r.address : ''}</td>
+    <td>${r.delivered}</td><td>${r.distance_m.toFixed(1)} m</td><td>${r.stuck_events}</td></tr>`).join('');
+}
+
+function renderLogs() {
+  const box = $('log'), hide = $('hideSteps').checked;
+  const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 10;
+  for (const [seq, t, msg] of S.logs) {
+    if (seq <= lastLogSeq) continue;
+    lastLogSeq = seq;
+    if (hide && /,STEP,|,TURN,|\[CHỜ ĐƯỜNG\]/.test(msg)) continue;
+    const div = document.createElement('div');
+    const sp = document.createElement('span'); sp.className = 't'; sp.textContent = t;
+    div.appendChild(sp); div.appendChild(document.createTextNode(msg));
+    if (/ĐÃ GIAO/.test(msg)) div.style.color = 'var(--good-text)';
+    if (/!B|LỖI|KHẨN CẤP|CẢNH BÁO/.test(msg)) div.style.color = 'var(--critical)';
+    box.appendChild(div);
+  }
+  while (box.childNodes.length > 500) box.removeChild(box.firstChild);
+  if (atBottom) box.scrollTop = box.scrollHeight;
+}
+
+function render() {
+  const online = S.robots.filter(r => r.online).length;
+  $('kDelivered').textContent = S.delivered;
+  $('kRate').textContent = S.throughput_per_min.toFixed(2);
+  $('kTime').textContent = fmtTime(S.elapsed_s);
+  $('kTick').textContent = 'tick ' + S.tick;
+  $('kOnline').textContent = `${online}/${S.robots.length}`;
+  $('kBusy').textContent = `${S.robots.filter(r => r.state !== 'IDLE').length} đang làm nhiệm vụ`;
+  $('kBrake').textContent = S.brake_count;
+  $('kWait').textContent = S.wait_events;
+  statusPill(); renderTable(); draw(); drawChart(); renderLogs();
+}
+
+async function poll() {
+  try {
+    if (!await pollSys()) { fmsOff(); $('conn').style.display = 'none'; setTimeout(poll, 500); return; }
+    if (!MAP) { MAP = await (await fetch('/api/map')).json(); layout();
+      const named = Object.keys(MAP.stations).length;
+      $('dropLbl').textContent = named ? 'C, D · Điểm trả hàng' : '1–12 · Ô giao hàng (địa chỉ)';
+      $('sub').textContent = `Lưới ${MAP.width}×${MAP.height}, ${named ? 'làn một chiều' : `ô ${MAP.cell_m} m`} · ${MAP.robots.length} robot · ${MAP.algorithm}`;
+      if (MAP.room) { $('roomLbl').style.display = ''; document.querySelector('h1').textContent = 'FMS · TurtleBot 4 thật'; } }
+    const st = await (await fetch('/api/state')).json();
+    if (st.robots) { S = st; render(); }
+    $('conn').style.display = 'none';
+  } catch (e) { $('conn').style.display = 'inline'; }
+  setTimeout(poll, 250);
+}
+poll();
+</script>
+</body>
+</html>

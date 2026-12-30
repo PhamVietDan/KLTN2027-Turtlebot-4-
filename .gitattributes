@@ -1,0 +1,6 @@
+# Script/code chay tren Linux (ROS 2) phai giu xuong dong LF
+*.sh   text eol=lf
+*.py   text eol=lf
+*.xml  text eol=lf
+*.cfg  text eol=lf
+*.bat  text eol=crlf

@@ -1,0 +1,20 @@
+# ESP32 firmware (khong dua len git)
+ESPMTER_S3/
+ESPMTER_S3_2/
+NMTDH_*/
+
+# Thu vien cai san / file tam
+.test-deps/
+__pycache__/
+*.pyc
+
+# ROS2 build output
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
+
+# Du lieu mo phong lon
+sim_runs/
+
+# Log moi phien chay robot
+/logs/

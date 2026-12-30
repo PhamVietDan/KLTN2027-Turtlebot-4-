@@ -1,0 +1,18 @@
+# Vị trí của lưới warehouse_11x8.json trên bản đồ quét warehouse.yaml (frame "map").
+# Để riêng file này vì Map Editor bỏ các khoá lạ khi lưu lại JSON.
+#   X = origin_x + cell_m * (gx*cos(yaw) - gy*sin(yaw))
+#   Y = origin_y + cell_m * (gx*sin(yaw) + gy*cos(yaw))
+# Quét lại warehouse.pgm thì các số dưới đây không còn đúng.
+scan_map: warehouse.yaml
+grid_map: warehouse_11x8.json
+cell_m: 0.55
+origin_x: -9.55
+origin_y: -4.16
+yaw_rad: 0.02182        # 1.25 độ
+min_wall_clearance_m: 0.55   # từ tâm xe tới tường, trên mọi làn
+start_poses:            # x, y (m), yaw (rad) trong frame map
+  ESP01: {ns: robot1, cell: [0, 0, "N"], x: -9.550, y: -4.160, yaw: 1.5926}
+  ESP02: {ns: robot2, cell: [1, 7, "S"], x: -9.084, y: -0.299, yaw: -1.5490}
+  ESP03: {ns: robot3, cell: [6, 0, "N"], x: -6.251, y: -4.088, yaw: 1.5926}
+  ESP04: {ns: robot4, cell: [10, 7, "S"], x: -4.135, y: -0.191, yaw: -1.5490}
+  ESP05: {ns: robot5, cell: [9, 0, "N"], x: -4.601, y: -4.052, yaw: 1.5926}
